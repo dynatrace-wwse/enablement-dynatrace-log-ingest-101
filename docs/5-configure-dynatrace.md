@@ -813,6 +813,25 @@ k8s.namespace.name = "astroshop" k8s.container.name = "payment"
 
 ![PaymentService Logs](./img/configure-dynatrace_opp_query_new_logs.png)
 
+<!-- LAB_SOLUTION
+commands:
+  - deployLogIngestRules
+reveal: |
+  ### The solution
+  `deployLogIngestRules` creates everything this page asks you to create by hand, for your own
+  cluster only:
+
+  1. **Log rules:** the `CronJob Logs` ingest rule, *Collect all container logs*, the email masking
+     rule, the timestamp rule, *Allow OneAgent to monitor Dynatrace logs* and an ingest rule for the
+     `dynatrace` namespace.
+  2. **OpenPipeline:** the `AstroShop PaymentService` pipeline with its processors, and a dynamic
+     route that sends the payment logs of your cluster to it.
+
+  The configuration is in the `monaco/env` folder of this repository (Dynatrace Configuration as
+  Code). Rules apply to new logs only: allow 3-5 minutes before you check. `undeployMonaco env`
+  removes all of it again.
+-->
+
 <!-- LAB_QUESTION
 type: dql-verification
 question: "Verify OpenPipeline extracted the payment fields from the payment service logs"

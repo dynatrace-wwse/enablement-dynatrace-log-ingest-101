@@ -14,6 +14,15 @@ Locate the flag **paymentFailure**.  Click the drop down box and change it from 
 
 Once the flag is on, the payment service starts throwing errors. Confirm the failing payment logs are reaching Dynatrace before you investigate them.
 
+<!-- LAB_SOLUTION
+commands:
+  - setPaymentFailure
+reveal: |
+  ### The solution
+  `setPaymentFailure` sets the flag `paymentFailure` to `50%`, the same as the `/feature` page, and
+  restarts the flag service. `setPaymentFailure off` switches it back.
+-->
+
 <!-- LAB_QUESTION
 type: dql-verification
 question: "Verify the payment service is now producing ERROR logs after enabling the paymentFailure flag"

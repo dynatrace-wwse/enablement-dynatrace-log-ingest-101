@@ -161,3 +161,117 @@ AGENTS_DK
 
   printInfo "Both DynaKubes applied. The Operator will reconcile the Log Module and agents."
 }
+
+# --- Solution helpers: page 5 (log rules, OpenPipeline) and page 6 (failure flag) ----
+# What a learner clicks together in Settings and OpenPipeline, as code: monaco/env/ holds the
+# rules and the pipeline (framework deployMonaco), addPaymentLogRoute adds the dynamic route.
+# Used by the pages' LAB_SOLUTION blocks: the app's "Solve" button, the resume and the nightly.
+
+_LOG_SETTINGS="/platform/classic/environment-api/v2/settings/objects"
+_LOG_ROUTING="builtin:openpipeline.logs.routing"
+_LOG_PIPELINES="builtin:openpipeline.logs.pipelines"
+
+# _labSettings <METHOD> <path+query> [json body] — one settings call with DT_MONACO_TOKEN (the
+# header goes through a file descriptor, never argv). Prints the body, then the HTTP code.
+_labSettings() {
+  if [ -n "${3:-}" ]; then
+    curl -s -m 60 -X "$1" -w '\n%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "${DT_MONACO_TOKEN:-}") \
+      -H 'Content-Type: application/json' --data-binary @- "${DT_ENVIRONMENT%/}$_LOG_SETTINGS$2" <<<"$3"
+  else
+    curl -s -m 60 -X "$1" -w '\n%{http_code}' -H @<(printf 'Authorization: Bearer %s\n' "${DT_MONACO_TOKEN:-}") \
+      "${DT_ENVIRONMENT%/}$_LOG_SETTINGS$2"
+  fi
+}
+
+# Everything page 5 asks for: the cluster's log rules, the payment pipeline and its route.
+deployLogIngestRules() {
+  printInfoSection "Creating the log rules and the payment pipeline of this lab"
+  local meid="" i=0
+  while [ "$i" -lt 30 ]; do
+    meid=$(kubectl -n dynatrace get dynakube -o jsonpath='{.items[*].status.kubernetesClusterMEID}' 2>/dev/null | tr ' ' '\n' | grep -m1 '^KUBERNETES_CLUSTER-')
+    [ -n "$meid" ] && break
+    i=$((i + 1)); printInfo "cluster not registered in Dynatrace yet ($i/30), waiting 10s"; sleep 10
+  done
+  [ -n "$meid" ] || { printError "No DynaKube reports its Kubernetes cluster id: deploy Dynatrace first (page 4)"; return 1; }
+  export LAB_K8S_CLUSTER_MEID="$meid"
+  deployMonaco env || return 1
+  addPaymentLogRoute
+}
+
+# _paymentRoute <add|remove> — changes ONE entry of the tenant's log routing table: the one for
+# this session's pipeline. The table is a single object shared by every learner, so it is read,
+# changed and written back with its updateToken; a write that lost a race is read again.
+_paymentRoute() {
+  local mode="$1" session name uid r code body pipes pid obj oid token entries new try=0
+  session="${DT_SESSION_ID:-$(getDtSessionId)}"
+  [ -n "$session" ] || { printError "no DT_SESSION_ID: cannot tell this session's route"; return 1; }
+  [ -n "${DT_ENVIRONMENT:-}" ] && [ -n "${DT_MONACO_TOKEN:-}" ] || { printError "DT_ENVIRONMENT / DT_MONACO_TOKEN not set: the route needs a platform token"; return 1; }
+  name="AstroShop PaymentService $session"
+  uid=$(kubectl get namespace kube-system -o jsonpath='{.metadata.uid}' 2>/dev/null)
+  r=$(_labSettings GET "?schemaIds=$_LOG_PIPELINES&fields=objectId,value&pageSize=500"); code="${r##*$'\n'}"
+  [ "$code" = 200 ] || { printError "cannot read the tenant's pipelines (HTTP $code)"; return 1; }
+  pipes="${r%$'\n'*}"
+  pid=$(jq -r --arg n "$name" '[.items[]? | select(.value.displayName == $n) | .objectId] | first // empty' <<<"$pipes")
+  if [ "$mode" = add ]; then
+    [ -n "$pid" ] || { printError "pipeline '$name' is not in the tenant: run deployLogIngestRules"; return 1; }
+    [ -n "$uid" ] || { printError "cannot read this cluster's id"; return 1; }
+  fi
+  while [ "$try" -lt 6 ]; do
+    try=$((try + 1))
+    r=$(_labSettings GET "?schemaIds=$_LOG_ROUTING&scopes=environment&fields=objectId,updateToken,value"); code="${r##*$'\n'}"
+    [ "$code" = 200 ] || { printError "cannot read the tenant's log routes (HTTP $code)"; return 1; }
+    obj=$(jq -c '.items[0] // empty' <<<"${r%$'\n'*}")
+    oid=$(jq -r '.objectId // empty' <<<"$obj"); token=$(jq -r '.updateToken // empty' <<<"$obj")
+    entries=$(jq -c '.value.routingEntries // []' <<<"${obj:-null}")
+    new=$(jq -c --arg n "$name" 'map(select(.description != $n))' <<<"$entries")
+    if [ "$mode" = add ]; then
+      new=$(jq -c --arg n "$name" --arg p "$pid" --arg u "$uid" '[{enabled: true, description: $n, pipelineType: "custom", pipelineId: $p,
+        matcher: "matchesValue(k8s.namespace.name,\"astroshop\") and matchesValue(k8s.container.name,\"payment\") and matchesValue(k8s.cluster.uid,\"\($u)\")"}] + .' <<<"$new")
+    fi
+    [ "$new" = "$entries" ] && { printInfo "Route '$name': nothing to change"; return 0; }
+    if [ -n "$oid" ]; then
+      body=$(jq -cn --arg t "$token" --argjson e "$new" '{updateToken: $t, value: {routingEntries: $e}}')
+      r=$(_labSettings PUT "/$oid" "$body")
+    else
+      body=$(jq -cn --arg s "$_LOG_ROUTING" --argjson e "$new" '[{schemaId: $s, scope: "environment", value: {routingEntries: $e}}]')
+      r=$(_labSettings POST "" "$body")
+    fi
+    code="${r##*$'\n'}"
+    case "$code" in
+      200|201|204) printInfo "Route '$name': $mode done"; return 0 ;;
+      401|403|404) break ;;
+    esac
+    printWarn "Route '$name': HTTP $code, reading the table again ($try/6)"; sleep $((try * 2))
+  done
+  printError "Route '$name': $mode failed (HTTP $code): $(jq -r '[.. | .message? // empty | strings] | join("; ")' <<<"${r%$'\n'*}" 2>/dev/null | cut -c1-400)"
+  return 1
+}
+addPaymentLogRoute()    { _paymentRoute add; }
+removePaymentLogRoute() { _paymentRoute remove; }
+
+# undeployMonaco also runs when an environment is terminated. The route is not a Monaco object, so
+# it is removed first here, then the framework's own function deletes the rules and the pipeline.
+# The framework is sourced before this file, so its definition is picked up fresh every time.
+if typeset -f undeployMonaco >/dev/null 2>&1 && ! typeset -f undeployMonaco | grep -q _frameworkUndeployMonaco; then
+  _labDef=$(typeset -f undeployMonaco)
+  eval "_frameworkUndeployMonaco${_labDef#undeployMonaco}"
+  unset _labDef
+  undeployMonaco() {
+    if [ -f "$(_monacoRunDir env)/delete.yaml" ]; then
+      case "${1:-}" in ""|env) removePaymentLogRoute || printWarn "the route was not removed; the pipeline may be refused too" ;; esac
+    fi
+    _frameworkUndeployMonaco "$@"
+  }
+fi
+
+# Page 6: the paymentFailure flag, 50% unless told otherwise ("off" switches it back). Same flag the
+# /feature page sets; flagd reads its file at start, so it is restarted.
+setPaymentFailure() {
+  local variant="${1:-50%}" flags
+  printInfoSection "Setting the AstroShop flag paymentFailure to '$variant'"
+  flags=$(kubectl -n astroshop get configmap flagd-config -o jsonpath='{.data.demo\.flagd\.json}') || return 1
+  flags=$(jq -e --arg v "$variant" 'if .flags.paymentFailure.variants | has($v) then .flags.paymentFailure.defaultVariant = $v else empty end' <<<"$flags") \
+    || { printError "paymentFailure has no variant '$variant'"; return 1; }
+  kubectl -n astroshop patch configmap flagd-config --type merge -p "$(jq -cn --arg f "$flags" '{data: {"demo.flagd.json": $f}}')" || return 1
+  kubectl -n astroshop rollout restart deployment flagd && kubectl -n astroshop rollout status deployment flagd --timeout=180s
+}

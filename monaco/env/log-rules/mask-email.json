@@ -1,0 +1,17 @@
+{
+  "enabled": true,
+  "config-item-title": "CronJob Email Address",
+  "masking": {
+    "type": "SHA256",
+    "expression": "\\b[\\w\\-\\._]+?@[\\w\\-\\._]+?\\.\\w{2,10}?\\b"
+  },
+  "matchers": [
+    {
+      "attribute": "k8s.namespace.name",
+      "operator": "MATCHES",
+      "values": [
+        "cronjobs"
+      ]
+    }
+  ]
+}

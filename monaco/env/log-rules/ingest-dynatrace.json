@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "config-item-title": "Dynatrace Logs",
+  "send-to-storage": true,
+  "matchers": [
+    {
+      "attribute": "k8s.namespace.name",
+      "operator": "MATCHES",
+      "values": [
+        "dynatrace"
+      ]
+    }
+  ]
+}

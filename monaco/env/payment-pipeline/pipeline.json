@@ -1,0 +1,168 @@
+{
+  "customId": "astroshop-paymentservice-{{ .session }}",
+  "displayName": "AstroShop PaymentService {{ .session }}",
+  "metadataList": [],
+  "routing": "routable",
+  "processing": {
+    "processors": [
+      {
+        "id": "nodejs",
+        "type": "technology",
+        "enabled": true,
+        "description": "NodeJS",
+        "technology": {
+          "technologyId": "nodejs"
+        }
+      },
+      {
+        "id": "parse-content",
+        "type": "dql",
+        "enabled": true,
+        "description": "Parse Content",
+        "matcher": "isNotNull(log.raw_level) and loglevel != \"NONE\" and isNotNull(message)",
+        "dql": {
+          "script": "parse content, \"JSON:json_content\"\n| fieldsAdd content = json_content\n| fieldsFlatten content, depth: 3"
+        }
+      },
+      {
+        "id": "message-to-content",
+        "type": "dql",
+        "enabled": true,
+        "description": "Message to Content",
+        "matcher": "isNotNull(log.raw_level) and loglevel != \"NONE\" and isNotNull(message) and isNotNull(json_content)",
+        "dql": {
+          "script": "fieldsRemove content\n| fieldsAdd content = message"
+        }
+      },
+      {
+        "id": "transaction-fields",
+        "type": "dql",
+        "enabled": true,
+        "description": "Transaction Fields",
+        "matcher": "matchesValue(content,\"Transaction complete.\") and isNotNull(content.amount.units.low) and isNotNull(content.transactionId)",
+        "dql": {
+          "script": "fieldsAdd payment.amount = content.amount.units.low\n| fieldsAdd payment.transactionid = content.transactionId\n| fieldsAdd payment.currencycode = content.amount.currencyCode\n| fieldsAdd payment.cardtype = content.cardType\n| fieldsAdd payment.lastfourdigits = content.lastFourDigits"
+        }
+      },
+      {
+        "id": "mask-sensitive-data",
+        "type": "dql",
+        "enabled": true,
+        "description": "Mask Sensitive Data",
+        "matcher": "isNotNull(content.request.creditCard.creditCardNumber)",
+        "dql": {
+          "script": "fieldsAdd maskedcreditcardnumber = hashMd5(content.request.creditCard.creditCardNumber)\n| fieldsRemove content.request.creditCard.creditCardNumber"
+        }
+      },
+      {
+        "id": "cleanup-fields",
+        "type": "dql",
+        "enabled": true,
+        "description": "Cleanup Fields",
+        "matcher": "isNotNull(log.raw_level) and loglevel != \"NONE\" and isNotNull(message) and isNotNull(json_content) and isNotNull(content)",
+        "dql": {
+          "script": "fieldsRemove \"content.dt.*\", \"content.k8s.*\", \"content.time\",\"content.level\", \"content.process.technology\", \"content.hostname\", \"content.pid\"\n| fieldsRemove \"content.request.creditCard.*\"\n| fieldsRemove json_content"
+        }
+      }
+    ]
+  },
+  "dataExtraction": {
+    "processors": [
+      {
+        "id": "payment-transaction",
+        "type": "bizevent",
+        "enabled": true,
+        "description": "PaymentService Transaction",
+        "matcher": "matchesValue(content,\"Transaction complete.\") and isNotNull(payment.amount) and isNotNull(payment.transactionid)",
+        "bizevent": {
+          "eventType": {
+            "type": "constant",
+            "constant": "astroshop.paymentservice.transaction.complete"
+          },
+          "eventProvider": {
+            "type": "constant",
+            "constant": "astroshop"
+          },
+          "fieldExtraction": {
+            "type": "includeAll"
+          }
+        }
+      }
+    ]
+  },
+  "davis": {
+    "processors": [
+      {
+        "id": "payment-failure-event",
+        "type": "davis",
+        "enabled": true,
+        "description": "PaymentService Failure",
+        "matcher": "matchesValue(status, \"ERROR\") and content.service.name == \"payment\" and isNotNull(dt.entity.cloud_application)",
+        "davis": {
+          "properties": [
+            {
+              "key": "event.type",
+              "value": "ERROR_EVENT"
+            },
+            {
+              "key": "event.name",
+              "value": "PaymentService Fail Feature Flag Enabled"
+            },
+            {
+              "key": "event.description",
+              "value": "Generate an error when calling the charge method."
+            },
+            {
+              "key": "dt.davis.is_rootcause_relevant",
+              "value": "true"
+            },
+            {
+              "key": "dt.davis.is_merging_allowed",
+              "value": "true"
+            },
+            {
+              "key": "dt.source_entity",
+              "value": "{dt.entity.cloud_application}"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "metricExtraction": {
+    "processors": [
+      {
+        "id": "payment-failure-metric",
+        "type": "counterMetric",
+        "enabled": true,
+        "description": "PaymentService Failure",
+        "matcher": "matchesValue(status, \"ERROR\") and content.service.name == \"payment\" and isNotNull(dt.entity.cloud_application)",
+        "counterMetric": {
+          "metricKey": "log.astroshop.paymentservice.failure",
+          "dimensions": [
+            {
+              "extractionType": "field",
+              "sourceFieldName": "dt.entity.cloud_application",
+              "destinationFieldName": "dt.entity.cloud_application"
+            },
+            {
+              "extractionType": "field",
+              "sourceFieldName": "dt.entity.process_group",
+              "destinationFieldName": "dt.entity.process_group"
+            },
+            {
+              "extractionType": "field",
+              "sourceFieldName": "k8s.namespace.name",
+              "destinationFieldName": "k8s.namespace.name"
+            },
+            {
+              "extractionType": "field",
+              "sourceFieldName": "k8s.workload.name",
+              "destinationFieldName": "k8s.workload.name"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

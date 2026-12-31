@@ -1,0 +1,7 @@
+{
+  "NewContainerLogDetector": true,
+  "JournaldLogDetector": false,
+  "UserAndEventData": false,
+  "PlainIISConfigurationDetector": false,
+  "TurboMode": "Normal"
+}

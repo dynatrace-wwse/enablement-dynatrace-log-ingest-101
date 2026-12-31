@@ -1,0 +1,20 @@
+{
+  "enabled": true,
+  "config-item-title": "Timestamp CronJob",
+  "date-time-pattern": "%Y-%m-%dT%H:%M:%S%z",
+  "date-search-limit": 40,
+  "timezone": "Local time zone",
+  "skip-indented-lines": true,
+  "json-configuration": {
+    "formatDetection": false
+  },
+  "matchers": [
+    {
+      "attribute": "k8s.namespace.name",
+      "operator": "MATCHES",
+      "values": [
+        "cronjobs"
+      ]
+    }
+  ]
+}
