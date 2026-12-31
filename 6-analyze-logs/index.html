@@ -568,6 +568,15 @@
 <p>Locate the flag <strong>paymentFailure</strong>.  Click the drop down box and change it from <code>off</code> to a percentage, in this case we are choosing <code>50%</code>.  Click <code>save</code> at the top of the page.  The feature flag should start working within a minute.</p>
 <p><img alt="Flagd Configurator" src="../img/analyze-logs_enable_feature_flag.png" /></p>
 <p>Once the flag is on, the payment service starts throwing errors. Confirm the failing payment logs are reaching Dynatrace before you investigate them.</p>
+<!-- LAB_SOLUTION
+commands:
+  - setPaymentFailure
+reveal: |
+  ### The solution
+  `setPaymentFailure` sets the flag `paymentFailure` to `50%`, the same as the `/feature` page, and
+  restarts the flag service. `setPaymentFailure off` switches it back.
+-->
+
 <!-- LAB_QUESTION
 type: dql-verification
 question: "Verify the payment service is now producing ERROR logs after enabling the paymentFailure flag"
