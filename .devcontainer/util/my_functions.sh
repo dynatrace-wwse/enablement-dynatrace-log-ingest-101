@@ -229,7 +229,7 @@ _paymentRoute() {
       new=$(jq -c --arg n "$name" --arg p "$pid" --arg u "$uid" '[{enabled: true, description: $n, pipelineType: "custom", pipelineId: $p,
         matcher: "matchesValue(k8s.namespace.name,\"astroshop\") and matchesValue(k8s.container.name,\"payment\") and matchesValue(k8s.cluster.uid,\"\($u)\")"}] + .' <<<"$new")
     fi
-    [ "$new" = "$entries" ] && { printInfo "Route '$name': nothing to change"; return 0; }
+    [ "$(jq -n --argjson a "$new" --argjson b "$entries" '$a == $b')" = true ] && { printInfo "Route '$name': nothing to change"; return 0; }
     if [ -n "$oid" ]; then
       body=$(jq -cn --arg t "$token" --argjson e "$new" '{updateToken: $t, value: {routingEntries: $e}}')
       r=$(_labSettings PUT "/$oid" "$body")
