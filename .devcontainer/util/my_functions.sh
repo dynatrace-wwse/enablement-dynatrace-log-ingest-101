@@ -103,12 +103,13 @@ deployLogIngestDynakubes() {
 
   # Patch DynaKube #1:
   #  - scope the Log Module ingest rule to the astroshop namespace (as the lab teaches);
-  #  - DISABLE metadataEnrichment. The framework enables it on #1 with no
-  #    namespaceSelector, which makes #1 claim ALL namespaces via the mutating
-  #    webhook. The operator then rejects the agents DynaKube #2 with
-  #    "tries to inject into namespaces where another Dynakube already injects
-  #    into". Turning enrichment off on the k8s/log DynaKube lets the agents
-  #    DynaKube own application injection for astroshop.
+  #  - limit metadataEnrichment to the cronjobs namespace. The framework enables
+  #    it on #1 with no namespaceSelector, which makes #1 claim ALL namespaces
+  #    via the mutating webhook. The operator then rejects the agents DynaKube #2
+  #    with "tries to inject into namespaces where another Dynakube already
+  #    injects into". #2 owns astroshop; #1 keeps cronjobs, because without
+  #    enrichment the CronJob logs carry no k8s.workload.name, which page 5's
+  #    masking check filters on.
   # The framework derives the DynaKube name per user (per-user Grail isolation
   # renames it from $RepositoryName), so resolve the ACTUAL DynaKube #1 name —
   # patching the old fixed name silently failed and the webhook then rejected
@@ -116,7 +117,7 @@ deployLogIngestDynakubes() {
   local dk1
   dk1=$(kubectl get dynakube -n dynatrace -o jsonpath='{.items[0].metadata.name}' 2>/dev/null)
   kubectl -n dynatrace patch dynakube "${dk1:-$RepositoryName}" --type merge \
-    -p '{"spec":{"metadataEnrichment":{"enabled":false},"logMonitoring":{"ingestRuleMatchers":[{"attribute":"k8s.namespace.name","values":["astroshop"]}]}}}' \
+    -p '{"spec":{"metadataEnrichment":{"enabled":true,"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"cronjobs"}}},"logMonitoring":{"ingestRuleMatchers":[{"attribute":"k8s.namespace.name","values":["astroshop"]}]}}}' \
     || printWarn "Could not patch DynaKube ${dk1:-$RepositoryName} — the agents DynaKube may be rejected"
 
   # DynaKube #2: Application Observability agents DynaKube. References the same
