@@ -1,0 +1,15 @@
+# Page 5, "Configure OpenPipeline": the "AstroShop PaymentService" pipeline, as code.
+# A pipeline exists once per tenant, so its name and id carry the session.
+# The dynamic route is NOT here: the routing table is one object shared by the whole tenant and
+# Monaco would replace it. addPaymentLogRoute (my_functions.sh) adds only this session's entry.
+configs:
+- id: astroshop-paymentservice
+  config:
+    name: "AstroShop PaymentService"
+    parameters:
+      session: {type: environment, name: LEARNER_PREFIX}
+    template: pipeline.json
+  type:
+    settings:
+      schema: builtin:openpipeline.logs.pipelines
+      scope: environment

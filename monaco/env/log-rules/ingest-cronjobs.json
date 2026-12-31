@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "config-item-title": "CronJob Logs",
+  "send-to-storage": true,
+  "matchers": [
+    {
+      "attribute": "k8s.namespace.name",
+      "operator": "MATCHES",
+      "values": [
+        "cronjobs"
+      ]
+    },
+    {
+      "attribute": "k8s.pod.annotation",
+      "operator": "MATCHES",
+      "values": [
+        "logs.dynatrace.io/ingest=true"
+      ]
+    }
+  ]
+}

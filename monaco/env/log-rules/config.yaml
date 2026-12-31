@@ -1,0 +1,53 @@
+# Page 5, "Configure Dynatrace": the log rules a learner creates by hand in the cluster's
+# Log Monitoring settings, as code. Every object is scoped to THIS environment's Kubernetes
+# cluster, so nothing here touches another learner on the same tenant.
+# Deployed by deployLogIngestRules (my_functions.sh), which exports LAB_K8S_CLUSTER_MEID.
+configs:
+- id: cronjob-logs
+  config:
+    name: "CronJob Logs"
+    template: ingest-cronjobs.json
+  type:
+    settings:
+      schema: builtin:logmonitoring.log-storage-settings
+      scope: {type: environment, name: LAB_K8S_CLUSTER_MEID}
+- id: dynatrace-logs
+  config:
+    name: "Dynatrace Logs"
+    template: ingest-dynatrace.json
+  type:
+    settings:
+      schema: builtin:logmonitoring.log-storage-settings
+      scope: {type: environment, name: LAB_K8S_CLUSTER_MEID}
+- id: collect-all-container-logs
+  config:
+    name: "Collect all container logs"
+    template: feature-flags.json
+  type:
+    settings:
+      schema: builtin:logmonitoring.log-agent-feature-flags
+      scope: {type: environment, name: LAB_K8S_CLUSTER_MEID}
+- id: monitor-dynatrace-logs
+  config:
+    name: "Allow OneAgent to monitor Dynatrace logs"
+    template: advanced-settings.json
+  type:
+    settings:
+      schema: builtin:logmonitoring.log-agent-configuration
+      scope: {type: environment, name: LAB_K8S_CLUSTER_MEID}
+- id: mask-email
+  config:
+    name: "CronJob Email Address"
+    template: mask-email.json
+  type:
+    settings:
+      schema: builtin:logmonitoring.sensitive-data-masking-settings
+      scope: {type: environment, name: LAB_K8S_CLUSTER_MEID}
+- id: timestamp-cronjob
+  config:
+    name: "Timestamp CronJob"
+    template: timestamp.json
+  type:
+    settings:
+      schema: builtin:logmonitoring.timestamp-configuration
+      scope: {type: environment, name: LAB_K8S_CLUSTER_MEID}
