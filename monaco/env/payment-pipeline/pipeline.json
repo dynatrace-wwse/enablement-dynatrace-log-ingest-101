@@ -11,7 +11,7 @@
         "enabled": true,
         "description": "NodeJS",
         "technology": {
-          "technologyId": "nodejs"
+          "technologyId": "node_js_v2"
         }
       },
       {
